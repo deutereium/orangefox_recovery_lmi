@@ -63,7 +63,9 @@ jobs:
           FOX_BUILD_DEVICE: lmi
         run: |
           cd fox
+          set +e
           source build/envsetup.sh
+          set -e
           lunch twrp_lmi-eng
           mka recoveryimage
 
