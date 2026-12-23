@@ -1,0 +1,88 @@
+name: Build OrangeFox for lmi
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: OrangeFox lmi
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show disk before cleanup
+        run: df -h /
+
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@main
+
+      - name: Show disk after cleanup
+        run: df -h /
+
+      - name: Add swap
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 24
+
+      - name: Install build dependencies
+        run: |
+          git clone --depth=1 https://gitlab.com/OrangeFox/misc/scripts.git "$RUNNER_TEMP/of-scripts"
+          sudo bash "$RUNNER_TEMP/of-scripts/setup/android_build_env.sh"
+
+      - name: Sync OrangeFox sources
+        run: |
+          git clone --depth=1 https://gitlab.com/OrangeFox/sync.git "$RUNNER_TEMP/of-sync"
+          bash "$RUNNER_TEMP/of-sync/orangefox_sync.sh" --branch 12.1 --path "$GITHUB_WORKSPACE/fox"
+
+      - name: Clone device tree
+        run: |
+          git clone --depth=1 -b fox_12.1 https://github.com/Sponmer/orangefox_device_xiaomi_lmi.git fox/device/xiaomi/lmi
+          echo "TREE_COMMIT=$(git -C fox/device/xiaomi/lmi rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: Patch tree build vars
+        run: |
+          f=fox/device/xiaomi/lmi/vendorsetup.sh
+          sed -i '/^[[:space:]]*export FOX_VERSION=/d' "$f"
+          sed -i '/^[[:space:]]*export OF_MAINTAINER=/a export OF_DEFAULT_KEYMASTER_VERSION=4.1' "$f"
+          sed -i '/^[[:space:]]*export OF_MAINTAINER=/a export FOX_MAINTAINER_PATCH_VERSION=1' "$f"
+          grep -nE 'FOX_VERSION|OF_DEFAULT_KEYMASTER_VERSION|FOX_MAINTAINER' "$f"
+
+      - name: Build recovery image
+        env:
+          ALLOW_MISSING_DEPENDENCIES: "true"
+          FOX_BUILD_DEVICE: lmi
+        run: |
+          cd fox
+          source build/envsetup.sh
+          lunch twrp_lmi-eng
+          mka recoveryimage
+
+      - name: Verify output
+        run: |
+          ls -lh fox/out/target/product/lmi/OrangeFox*.img
+          sha256sum fox/out/target/product/lmi/OrangeFox*.img | tee "$RUNNER_TEMP/sha256.txt"
+          {
+            echo "### OrangeFox lmi"
+            echo "- Device tree commit: $TREE_COMMIT"
+            echo "- Commit: $GITHUB_SHA"
+            echo '```'
+            cat "$RUNNER_TEMP/sha256.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload recovery image
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-lmi-${{ github.run_number }}
+          path: fox/out/target/product/lmi/OrangeFox*.img
+          if-no-files-found: error
+          retention-days: 30
