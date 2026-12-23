@@ -41,7 +41,8 @@ jobs:
       - name: Sync OrangeFox sources
         run: |
           git clone --depth=1 https://gitlab.com/OrangeFox/sync.git "$RUNNER_TEMP/of-sync"
-          bash "$RUNNER_TEMP/of-sync/orangefox_sync.sh" --branch 12.1 --path "$GITHUB_WORKSPACE/fox"
+          cd "$RUNNER_TEMP/of-sync"
+          bash orangefox_sync.sh --branch 12.1 --path "$GITHUB_WORKSPACE/fox"
 
       - name: Clone device tree
         run: |
