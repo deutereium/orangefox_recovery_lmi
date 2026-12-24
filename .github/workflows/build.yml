@@ -76,13 +76,16 @@ jobs:
           sha256sum "$p/kernel" "$p/dtb/lmi.dtb" "$p/dtbo.img" | tee "$RUNNER_TEMP/kernel-sha256.txt"
           echo "KERNEL_ASSET=$(basename "$KERNEL_ZIP_URL")" >> "$GITHUB_ENV"
 
-      - name: Patch tree build vars
+      - name: Patch tree build vars and maintainer
         run: |
           f=fox/device/xiaomi/lmi/vendorsetup.sh
           sed -i '/^[[:space:]]*export FOX_VERSION=/d' "$f"
+          sed -i 's/^[[:space:]]*export OF_MAINTAINER=.*/export OF_MAINTAINER="deutereum"/' "$f"
           sed -i '/^[[:space:]]*export OF_MAINTAINER=/a export OF_DEFAULT_KEYMASTER_VERSION=4.1' "$f"
           sed -i '/^[[:space:]]*export OF_MAINTAINER=/a export FOX_MAINTAINER_PATCH_VERSION=1' "$f"
-          grep -nE 'FOX_VERSION|OF_DEFAULT_KEYMASTER_VERSION|FOX_MAINTAINER' "$f"
+          install -m 0644 assets/maintainer.png fox/bootable/recovery/gui/theme/portrait_hdpi/images/Default/About/maintainer.png
+          file fox/bootable/recovery/gui/theme/portrait_hdpi/images/Default/About/maintainer.png
+          grep -nE 'FOX_VERSION|OF_DEFAULT_KEYMASTER_VERSION|FOX_MAINTAINER|OF_MAINTAINER' "$f"
 
       - name: Build recovery image
         env:
